@@ -5,7 +5,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc"
+    "build": "tsc",
+    "test": "node --test tests/shop.test.ts"
   },
   "engines": {
     "node": ">=24"

@@ -1,0 +1,56 @@
+services:
+  api:
+    image: shop-api:dev
+    build:
+      target: dev
+    command: ["node", "--watch", "--inspect=0.0.0.0:9229", "src/server.ts"]
+    volumes:
+      - ./services/api/src:/app/src:ro
+    ports:
+      - "127.0.0.1:9229:9229"
+    deploy:
+      replicas: 1
+
+  worker:
+    image: shop-worker:dev
+    build:
+      target: dev
+    command: ["node", "--watch", "--inspect=0.0.0.0:9229", "src/worker.ts"]
+    volumes:
+      - ./services/api/src:/app/src:ro
+    ports:
+      - "127.0.0.1:9230:9229"
+
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  redis:
+    ports:
+      - "127.0.0.1:6379:6379"
+
+  postgres-test:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: shop_test
+      POSTGRES_USER: ${POSTGRES_USER:?задайте POSTGRES_USER у .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD у .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?задайте APP_DB_PASSWORD у .env}
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    tmpfs:
+      - /var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5433:5432"
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M

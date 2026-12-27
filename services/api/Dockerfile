@@ -14,7 +14,7 @@ ENV NODE_ENV=development
 COPY . .
 USER node
 EXPOSE 3000 9229
-CMD ["node", "--watch", "src/server.ts"]
+CMD ["node", "src/server.ts"]
 
 # Збірка TypeScript
 FROM deps AS build

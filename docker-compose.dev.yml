@@ -3,7 +3,12 @@ services:
     image: shop-api:dev
     build:
       target: dev
-    command: ["node", "--watch", "--inspect=0.0.0.0:9229", "src/server.ts"]
+    command: ["node", "--inspect=0.0.0.0:9229", "src/server.ts"]
+    develop: &restart-on-change
+      # node --watch у контейнері не бачить змін на диску Windows, тому стежить Compose
+      watch:
+        - action: restart
+          path: ./services/api/src
     volumes:
       - ./services/api/src:/app/src:ro
     ports:
@@ -15,7 +20,8 @@ services:
     image: shop-worker:dev
     build:
       target: dev
-    command: ["node", "--watch", "--inspect=0.0.0.0:9229", "src/worker.ts"]
+    command: ["node", "--inspect=0.0.0.0:9229", "src/worker.ts"]
+    develop: *restart-on-change
     volumes:
       - ./services/api/src:/app/src:ro
     ports:
@@ -23,7 +29,7 @@ services:
 
   postgres:
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:5434:5432" # 5432 часто зайнятий локальним PostgreSQL
 
   redis:
     ports:
@@ -45,10 +51,42 @@ services:
       - "127.0.0.1:5433:5432"
     networks: [backend]
     healthcheck:
-      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      test: ["CMD-SHELL", 'PGPASSWORD="$$APP_DB_PASSWORD" psql -h postgres-test -U shop_app -d "$$POSTGRES_DB" -qtAc "SELECT 1"']
       interval: 5s
       timeout: 5s
       retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+
+  # Запуск: docker compose -f docker-compose.yml -f docker-compose.dev.yml run --rm test
+  test:
+    profiles: [test]
+    image: shop-api:dev
+    build:
+      context: ./services/api
+      target: dev
+    command: ["npm", "test"]
+    environment:
+      POSTGRES_HOST: postgres-test
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: shop_test
+      POSTGRES_USER: shop_app
+      POSTGRES_PASSWORD: ${APP_DB_PASSWORD:?задайте APP_DB_PASSWORD у .env}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?задайте REDIS_PASSWORD у .env}
+    volumes:
+      - ./services/api/src:/app/src:ro
+      - ./services/api/tests:/app/tests:ro
+    networks: [backend]
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     deploy:
       resources:
         limits:
